@@ -71,7 +71,10 @@ const getById = async (id) => {
 
 const create = async (payload, actor) => {
   const existingEmail = await prisma.employee.findFirst({
-    where: { email: payload.email, deletedAt: null },
+    where: {
+      deletedAt: null,
+      OR: [{ email: { equals: payload.email, mode: 'insensitive' } }],
+    },
   });
   if (existingEmail) {
     throw new AppError('An employee with this email already exists', StatusCodes.CONFLICT);
@@ -100,7 +103,10 @@ const create = async (payload, actor) => {
   const jobRole = payload.role || payload.designation || 'Employee';
 
   const archivedEmployee = await prisma.employee.findFirst({
-    where: { email: payload.email, deletedAt: { not: null } },
+    where: {
+      deletedAt: { not: null },
+      OR: [{ email: { equals: payload.email, mode: 'insensitive' } }],
+    },
   });
   if (archivedEmployee?.deletedAt) {
     await prisma.employee.update({
@@ -113,6 +119,15 @@ const create = async (payload, actor) => {
   }
 
   let linkedUser = await prisma.user.findUnique({ where: { email: payload.email }, include: { role: true } });
+  if (!linkedUser) {
+    const byInsensitiveEmail = await prisma.user.findFirst({
+      where: { email: { equals: payload.email, mode: 'insensitive' } },
+      include: { role: true },
+    });
+    if (byInsensitiveEmail?.email?.toLowerCase() === payload.email.toLowerCase()) {
+      linkedUser = byInsensitiveEmail;
+    }
+  }
   let temporaryPassword = null;
   if (!linkedUser) {
     const roleRecord = await prisma.role.findFirst({
@@ -137,17 +152,24 @@ const create = async (payload, actor) => {
     }
   } else {
     assertAdminOnlyPrivilegedRole(linkedUser.role?.name, actor, 'link or modify');
-    const archivedLinked = await prisma.employee.findFirst({
-      where: { userId: linkedUser.id, deletedAt: { not: null } },
+    const existingForUser = await prisma.employee.findFirst({
+      where: { userId: linkedUser.id },
     });
-    if (archivedLinked?.deletedAt) {
-      await prisma.employee.update({
-        where: { id: archivedLinked.id },
-        data: {
-          email: `archived.${Date.now()}.${archivedLinked.email}`,
-          userId: null,
-        },
-      });
+    if (existingForUser) {
+      if (existingForUser.deletedAt) {
+        await prisma.employee.update({
+          where: { id: existingForUser.id },
+          data: {
+            email: `archived.${Date.now()}.${existingForUser.email}`,
+            userId: null,
+          },
+        });
+      } else {
+        throw new AppError(
+          `A user account with this email is already linked to employee ${existingForUser.employeeCode || existingForUser.email}`,
+          StatusCodes.CONFLICT
+        );
+      }
     }
 
     const userUpdateData = {

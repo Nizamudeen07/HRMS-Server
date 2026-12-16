@@ -65,6 +65,18 @@ class UsersService extends BaseService {
     }
     if (password) payload.passwordHash = await bcrypt.hash(password, env.bcryptRounds);
     const updated = await super.update(id, payload);
+    if (updated?.employee?.id && !updated.employee.deletedAt && (rest.name || rest.email || rest.department)) {
+      await prisma.employee
+        .update({
+          where: { id: updated.employee.id },
+          data: {
+            ...(rest.name ? { name: rest.name } : {}),
+            ...(rest.email ? { email: rest.email } : {}),
+            ...(rest.department ? { departmentName: rest.department } : {}),
+          },
+        })
+        .catch(() => null);
+    }
     return sanitize(updated);
   }
 }

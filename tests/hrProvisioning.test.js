@@ -106,7 +106,12 @@ test('Only Admin can create HR login/password and provision HR access via /users
   prisma.user.findUnique = async ({ where }) =>
     users.find((u) => (where.email ? u.email === where.email : u.id === where.id)) || null;
   prisma.user.findFirst = async ({ where }) =>
-    users.find((u) => (where.id ? u.id === where.id : true)) || null;
+    users.find((u) => {
+      if (where?.id && u.id !== where.id) return false;
+      if (where?.email?.equals && u.email.toLowerCase() !== where.email.equals.toLowerCase()) return false;
+      if (typeof where?.email === 'string' && u.email !== where.email) return false;
+      return Boolean(where?.id || where?.email);
+    }) || null;
   prisma.user.create = async ({ data }) => {
     const role = rolesById[data.roleId] || rolesByName.employee;
     const created = {
@@ -322,4 +327,25 @@ test('Only Admin can create HR login/password and provision HR access via /users
     body: { email: 'sam@peoplesphere.local', password: 'RehiredPass123' },
   });
   assert.equal(rehiredLogin.status, 200);
+
+  // 7. If a User's email was updated via PATCH /v1/users/:id, linked Employee email stays synced
+  const updatedUser = await dispatch(`/v1/users/${recreated.body.userId}`, {
+    method: 'PATCH',
+    token: adminToken,
+    body: { email: 'sam.new@peoplesphere.local' },
+  });
+  assert.equal(updatedUser.status, 200);
+
+  const duplicateViaNewEmail = await dispatch('/v1/employees', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      name: 'Duplicate Sam',
+      email: 'sam.new@peoplesphere.local',
+      department: 'Operations',
+      role: 'Coordinator',
+    },
+  });
+  assert.equal(duplicateViaNewEmail.status, 409);
+  assert.equal(duplicateViaNewEmail.body.message, 'An employee with this email already exists');
 });
