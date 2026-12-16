@@ -7,6 +7,7 @@ const AppError = require('../../utils/AppError');
 const audit = require('../../utils/audit');
 const { addEmailJob } = require('../../jobs/queues');
 const { normalizeRole } = require('../../middleware/authMiddleware');
+const { ensureUserEmployee } = require('../../utils/employeeLookup');
 const {
   signAccessToken,
   signRefreshToken,
@@ -23,15 +24,18 @@ const publicUserInclude = {
   employee: { include: { department: true } },
 };
 
-const formatAuthUser = (user) => ({
-  id: user.id,
-  name: user.name || user.employee?.name || user.email.split('@')[0],
-  email: user.email,
-  role: normalizeRole(user.role?.name || user.roleName),
-  department: user.employee?.department?.name || user.employee?.departmentName || user.department || 'General',
-  avatar: user.avatar || user.employee?.avatar || null,
-  employeeId: user.employee?.id || null,
-});
+const formatAuthUser = (user) => {
+  const activeEmployee = user.employee && !user.employee.deletedAt ? user.employee : null;
+  return {
+    id: user.id,
+    name: user.name || activeEmployee?.name || user.email.split('@')[0],
+    email: user.email,
+    role: normalizeRole(user.role?.name || user.roleName),
+    department: activeEmployee?.department?.name || activeEmployee?.departmentName || user.department || 'General',
+    avatar: user.avatar || activeEmployee?.avatar || null,
+    employeeId: activeEmployee?.id || null,
+  };
+};
 
 const issueTokens = async (user, req) => {
   const session = await prisma.refreshSession.create({
@@ -43,6 +47,7 @@ const issueTokens = async (user, req) => {
       expiresAt: dayjs().add(7, 'day').toDate(),
     },
   });
+  await ensureUserEmployee(user);
   const accessToken = signAccessToken(user);
   const refreshToken = signRefreshToken(user, session.id);
   await prisma.refreshSession.update({
@@ -115,6 +120,7 @@ const login = async (payload, req) => {
     userAgent: req.headers['user-agent'],
   });
 
+  await ensureUserEmployee(user);
   const tokens = await issueTokens(user, req);
   return {
     accessToken: tokens.accessToken,
@@ -158,6 +164,7 @@ const refresh = async (refreshToken) => {
     data: { lastUsedAt: new Date() },
   });
 
+  await ensureUserEmployee(user);
   const accessToken = signAccessToken(user);
   return { accessToken };
 };

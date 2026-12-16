@@ -7,53 +7,15 @@ const AppError = require('../../utils/AppError');
 const audit = require('../../utils/audit');
 const { addEmailJob } = require('../../jobs/queues');
 const { formatEmployee, parseDateOrThrow } = require('../../utils/formatters');
-const { findEmployeeByIdentifier } = require('../../utils/employeeLookup');
+const {
+  splitName,
+  generateNextEmployeeCode,
+  ensureDepartment,
+  findEmployeeByIdentifier,
+} = require('../../utils/employeeLookup');
 const { normalizeRole } = require('../../middleware/authMiddleware');
 
 const generateTemporaryPassword = () => `Emp!${crypto.randomBytes(6).toString('base64url')}9aA`;
-
-const generateNextEmployeeCode = async () => {
-  const count = await prisma.employee.count();
-  let seq = count + 1;
-  while (true) {
-    const code = `EMP-${String(seq).padStart(4, '0')}`;
-    const exists = await prisma.employee.findUnique({ where: { employeeCode: code } });
-    if (!exists) return code;
-    seq += 1;
-  }
-};
-
-const ensureDepartment = async (departmentName) => {
-  const name = (departmentName || 'General').trim();
-  const existing = await prisma.department.findFirst({
-    where: { name: { equals: name, mode: 'insensitive' }, deletedAt: null },
-  });
-  if (existing) return existing;
-
-  const baseCode = name.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 6) || 'DEPT';
-  const code = `${baseCode}-${Math.floor(100 + Math.random() * 900)}`;
-  return prisma.department.create({
-    data: { name, code },
-  });
-};
-
-const splitName = ({ name, firstName, lastName }) => {
-  if (firstName || lastName) {
-    const fn = (firstName || '').trim();
-    const ln = (lastName || '').trim();
-    return {
-      firstName: fn || ln,
-      lastName: ln,
-      fullName: `${fn} ${ln}`.trim(),
-    };
-  }
-  const parts = (name || '').trim().split(/\s+/);
-  return {
-    firstName: parts[0] || 'Employee',
-    lastName: parts.slice(1).join(' '),
-    fullName: (name || '').trim(),
-  };
-};
 
 const list = async ({ status, department, search }) => {
   const where = {
@@ -308,21 +270,28 @@ const setPassword = async (id, payload = {}, actor) => {
   if (!payload?.password) temporaryPassword = rawPassword;
 
   if (!userId) {
-    const roleRecord = await prisma.role.findFirst({ where: { name: 'employee' } });
-    if (!roleRecord) throw new AppError('Employee role not configured', StatusCodes.INTERNAL_SERVER_ERROR);
-    const passwordHash = await bcrypt.hash(rawPassword, env.bcryptRounds);
-    const createdUser = await prisma.user.create({
-      data: {
-        name: existing.name,
-        email: existing.email,
-        passwordHash,
-        department: existing.departmentName || 'General',
-        roleId: roleRecord.id,
-        status: 'ACTIVE',
-      },
-    });
-    userId = createdUser.id;
-    await prisma.employee.update({ where: { id: existing.id }, data: { userId } });
+    const existingUser = await prisma.user.findUnique({ where: { email: existing.email } });
+    if (existingUser) {
+      userId = existingUser.id;
+      await prisma.employee.update({ where: { id: existing.id }, data: { userId } });
+      await applyUserPassword(userId, rawPassword, actor);
+    } else {
+      const roleRecord = await prisma.role.findFirst({ where: { name: 'employee' } });
+      if (!roleRecord) throw new AppError('Employee role not configured', StatusCodes.INTERNAL_SERVER_ERROR);
+      const passwordHash = await bcrypt.hash(rawPassword, env.bcryptRounds);
+      const createdUser = await prisma.user.create({
+        data: {
+          name: existing.name,
+          email: existing.email,
+          passwordHash,
+          department: existing.departmentName || 'General',
+          roleId: roleRecord.id,
+          status: 'ACTIVE',
+        },
+      });
+      userId = createdUser.id;
+      await prisma.employee.update({ where: { id: existing.id }, data: { userId } });
+    }
   } else {
     await applyUserPassword(userId, rawPassword, actor);
   }

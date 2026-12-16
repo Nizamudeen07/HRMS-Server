@@ -11,8 +11,8 @@ const listExpenses = z.object({
 
 const createExpense = z.object({
   body: z.object({
-    employeeId: z.string().trim().optional(),
-    employee: z.string().trim().optional(),
+    employeeId: z.string().trim().optional().nullable(),
+    employee: z.string().trim().optional().nullable(),
     category: z.string().trim().min(1, 'Category is required').max(100),
     title: z.string().trim().min(2, 'Title is required').max(150),
     amount: z.coerce.number().positive('Amount must be greater than 0'),

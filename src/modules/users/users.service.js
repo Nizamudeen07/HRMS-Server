@@ -5,6 +5,7 @@ const repository = require('./users.repository');
 const prisma = require('../../config/db');
 const env = require('../../config/env');
 const AppError = require('../../utils/AppError');
+const { ensureUserEmployee } = require('../../utils/employeeLookup');
 const { formatAuthUser } = require('../auth/auth.service');
 
 const sanitize = (user) => {
@@ -50,6 +51,7 @@ class UsersService extends BaseService {
       roleId: resolvedRoleId,
       passwordHash: await bcrypt.hash(password, env.bcryptRounds),
     });
+    await ensureUserEmployee(created);
     return sanitize(created);
   }
 

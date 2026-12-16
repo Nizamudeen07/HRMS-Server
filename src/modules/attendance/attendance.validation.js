@@ -12,8 +12,8 @@ const list = z.object({
 
 const punch = z.object({
   body: z.object({
-    employeeId: z.string().trim().optional(),
-    employee: z.string().trim().optional(),
+    employeeId: z.string().trim().optional().nullable(),
+    employee: z.string().trim().optional().nullable(),
     note: z.string().trim().max(500).optional(),
     source: z.string().trim().max(50).optional(),
   }),
@@ -21,8 +21,8 @@ const punch = z.object({
 
 const regularize = z.object({
   body: z.object({
-    employeeId: z.string().trim().optional(),
-    employee: z.string().trim().optional(),
+    employeeId: z.string().trim().optional().nullable(),
+    employee: z.string().trim().optional().nullable(),
     department: z.string().trim().optional(),
     date: z.string().trim().min(1, 'Date is required'),
     checkIn: z.string().trim().min(1, 'Check-in time is required'),

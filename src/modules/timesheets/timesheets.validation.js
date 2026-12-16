@@ -11,8 +11,8 @@ const listTimesheets = z.object({
 
 const createTimesheet = z.object({
   body: z.object({
-    employeeId: z.string().trim().optional(),
-    employee: z.string().trim().optional(),
+    employeeId: z.string().trim().optional().nullable(),
+    employee: z.string().trim().optional().nullable(),
     project: z.string().trim().min(1, 'Project is required').max(150),
     task: z.string().trim().min(1, 'Task is required').max(250),
     date: z.string().trim().min(1, 'Date is required'),

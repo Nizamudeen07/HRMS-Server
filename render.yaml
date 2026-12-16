@@ -44,24 +44,24 @@ services:
       - key: JWT_RESET_SECRET
         generateValue: true
       - key: CLIENT_URL
-        sync: false
+        value: http://localhost:5173
       - key: CORS_ORIGINS
-        sync: false
+        value: http://localhost:5173,http://localhost:3000
       - key: APP_URL
-        sync: false
+        value: https://peoplesphere-hrms-api.onrender.com
       - key: SEED_ADMIN_EMAIL
         sync: false
       - key: SEED_ADMIN_PASSWORD
         sync: false
       - key: SMTP_HOST
-        sync: false
+        value: ""
       - key: SMTP_PORT
-        sync: false
+        value: "587"
       - key: SMTP_SECURE
-        sync: false
+        value: "false"
       - key: SMTP_USER
-        sync: false
+        value: ""
       - key: SMTP_PASS
-        sync: false
+        value: ""
       - key: MAIL_FROM
-        sync: false
+        value: "Solwyz HRMS <no-reply@solwyz.com>"

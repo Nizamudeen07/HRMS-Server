@@ -11,8 +11,8 @@ const listRequests = z.object({
 
 const createRequest = z.object({
   body: z.object({
-    employeeId: z.string().trim().optional(),
-    employee: z.string().trim().optional(),
+    employeeId: z.string().trim().optional().nullable(),
+    employee: z.string().trim().optional().nullable(),
     type: z.string().trim().min(2, 'Leave type is required').max(50),
     fromDate: z.string().trim().min(1, 'From date is required'),
     toDate: z.string().trim().min(1, 'To date is required'),

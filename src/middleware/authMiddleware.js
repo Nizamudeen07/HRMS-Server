@@ -4,6 +4,7 @@ const env = require('../config/env');
 const prisma = require('../config/db');
 const AppError = require('../utils/AppError');
 const asyncHandler = require('../utils/asyncHandler');
+const { ensureUserEmployee } = require('../utils/employeeLookup');
 
 const normalizeRole = (roleName) => {
   const value = (roleName || '').trim().toLowerCase();
@@ -41,6 +42,7 @@ const authenticate = asyncHandler(async (req, _res, next) => {
   }
 
   user.roleName = normalizeRole(user.role?.name);
+  await ensureUserEmployee(user);
   req.user = user;
   next();
 });
