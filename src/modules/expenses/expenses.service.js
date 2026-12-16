@@ -8,6 +8,7 @@ const { findEmployeeByIdentifier, resolveTargetEmployee } = require('../../utils
 const formatExpense = (exp) => ({
   id: exp.id,
   employeeId: exp.employeeId,
+  employeeCode: exp.employee?.employeeCode || null,
   employee: exp.employee?.name || 'Unknown',
   department: exp.employee?.department?.name || exp.employee?.departmentName || 'General',
   category: exp.category,

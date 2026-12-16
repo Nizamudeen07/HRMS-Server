@@ -357,6 +357,61 @@ const resetPassword = async ({ token, password }) => {
   });
 };
 
+const changePassword = async (userId, payload, req) => {
+  const user = await prisma.user.findFirst({
+    where: { id: userId, deletedAt: null, status: 'ACTIVE' },
+    include: publicUserInclude,
+  });
+  if (!user) {
+    throw new AppError('User account not found or inactive', StatusCodes.NOT_FOUND);
+  }
+
+  const currentPassword = payload.currentPassword || payload.oldPassword;
+  const nextPassword = payload.newPassword || payload.password;
+
+  const currentMatches = await bcrypt.compare(currentPassword, user.passwordHash);
+  if (!currentMatches) {
+    throw new AppError('Current password is incorrect', StatusCodes.BAD_REQUEST);
+  }
+
+  const sameAsCurrent = await bcrypt.compare(nextPassword, user.passwordHash);
+  if (sameAsCurrent) {
+    throw new AppError('New password must be different from current password', StatusCodes.BAD_REQUEST);
+  }
+
+  const passwordHash = await bcrypt.hash(nextPassword, env.bcryptRounds);
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash,
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+      },
+    }),
+    prisma.refreshSession.updateMany({
+      where: { userId: user.id, revokedAt: null },
+      data: { revokedAt: new Date() },
+    }),
+  ]);
+
+  await audit({
+    actorId: user.id,
+    action: 'auth.password_change',
+    entity: 'User',
+    entityId: user.id,
+    ipAddress: req?.ip,
+    userAgent: req?.headers?.['user-agent'],
+  });
+
+  const tokens = await issueTokens(user, req || { headers: {} });
+  return {
+    message: 'Password updated successfully',
+    accessToken: tokens.accessToken,
+    refreshToken: tokens.refreshToken,
+  };
+};
+
 module.exports = {
   formatAuthUser,
   login,
@@ -368,4 +423,5 @@ module.exports = {
   forgotPassword,
   verifyOtp,
   resetPassword,
+  changePassword,
 };

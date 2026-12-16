@@ -557,7 +557,7 @@ test('RBAC enforcement across admin, hr, manager, employee', async () => {
     body: { name: 'New Hire', email: 'hire@peoplesphere.local', department: 'Engineering', role: 'QA Engineer' },
   });
   assert.equal(createdEmp.status, 201);
-  assert.match(createdEmp.body.employeeCode, /^EMP-\d{4}$/);
+  assert.match(createdEmp.body.employeeCode, /^SWZ-\d{4}$/);
 
   assert.equal((await req('/v1/payroll/summary', { token: employeeToken })).status, 403);
   const payrollSummary = await req('/v1/payroll/summary', { token: hrToken });

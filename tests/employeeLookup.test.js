@@ -255,6 +255,23 @@ test('Employee login and raising requests resolves userId, mismatched user name,
   });
   assert.equal(leaveByUserId.status, 201);
   assert.equal(leaveByUserId.body.employeeId, empId);
+  assert.equal(leaveByUserId.body.employeeCode, 'EMP-0010');
+
+  // 1b. Raising a request using short employeeCode (e.g. SWZ-0001 / EMP-0010)
+  const leaveByCode = await dispatch('/v1/leave/requests', {
+    method: 'POST',
+    token: empToken,
+    body: {
+      employeeId: 'EMP-0010',
+      type: 'Annual',
+      fromDate: '2026-12-23',
+      toDate: '2026-12-23',
+      reason: 'Short ID check',
+    },
+  });
+  assert.equal(leaveByCode.status, 201);
+  assert.equal(leaveByCode.body.employeeId, empId);
+  assert.equal(leaveByCode.body.employeeCode, 'EMP-0010');
 
   // 2. Frontend sends user.name ('Elena R.') which differs from Employee.name ('Elena Rostova')
   const leaveByUserName = await dispatch('/v1/leave/requests', {

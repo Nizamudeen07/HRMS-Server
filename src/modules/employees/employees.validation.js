@@ -19,6 +19,14 @@ const idParam = z.object({
 });
 
 const baseEmployeeBody = z.object({
+  employeeCode: z
+    .string()
+    .trim()
+    .min(2)
+    .max(20)
+    .regex(/^[A-Za-z0-9-]+$/, 'Employee ID must contain only letters, numbers, and hyphens')
+    .transform((v) => v.toUpperCase())
+    .optional(),
   name: z.string().trim().min(2).max(120).optional(),
   firstName: z.string().trim().min(1).max(60).optional(),
   lastName: z.string().trim().min(1).max(60).optional(),

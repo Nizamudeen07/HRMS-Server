@@ -21,6 +21,8 @@ const formatTime = (value) => (value ? dayjs(value).format('HH:mm') : null);
 
 const formatEmployee = (emp) => ({
   id: emp.id,
+  userId: emp.userId || emp.user?.id || null,
+  rbacRole: emp.user?.role?.name || null,
   employeeCode: emp.employeeCode,
   name: emp.name || `${emp.firstName} ${emp.lastName}`.trim(),
   email: emp.email,
@@ -56,6 +58,7 @@ const formatAttendance = (rec) => ({
 const formatTimesheet = (ts) => ({
   id: ts.id,
   employeeId: ts.employeeId,
+  employeeCode: ts.employee?.employeeCode || null,
   employee: ts.employee?.name || 'Unknown',
   department: ts.employee?.department?.name || ts.employee?.departmentName || 'General',
   project: ts.project,
@@ -78,6 +81,7 @@ const formatShift = (shift) => ({
 const formatLeaveRequest = (req) => ({
   id: req.id,
   employeeId: req.employeeId,
+  employeeCode: req.employee?.employeeCode || null,
   employee: req.employee?.name || 'Unknown',
   department: req.employee?.department?.name || req.employee?.departmentName || 'General',
   type: req.type,

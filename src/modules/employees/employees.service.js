@@ -16,6 +16,18 @@ const {
 const { normalizeRole } = require('../../middleware/authMiddleware');
 
 const generateTemporaryPassword = () => `Emp!${crypto.randomBytes(6).toString('base64url')}9aA`;
+const EMPLOYEE_INCLUDE = { department: true, manager: true, user: { include: { role: true } } };
+
+const assertAdminOnlyPrivilegedRole = (roleName, actor, actionLabel = 'manage') => {
+  if (!roleName) return;
+  const normalized = normalizeRole(roleName);
+  if ((normalized === 'admin' || normalized === 'hr') && actor?.roleName !== 'admin') {
+    throw new AppError(
+      `Only administrators can ${actionLabel} ${normalized === 'admin' ? 'admin' : 'HR'} accounts`,
+      StatusCodes.FORBIDDEN
+    );
+  }
+};
 
 const list = async ({ status, department, search }) => {
   const where = {
@@ -44,7 +56,7 @@ const list = async ({ status, department, search }) => {
 
   const rows = await prisma.employee.findMany({
     where,
-    include: { department: true, manager: true, user: true },
+    include: EMPLOYEE_INCLUDE,
     orderBy: [{ employeeCode: 'asc' }],
   });
 
@@ -65,8 +77,8 @@ const create = async (payload, actor) => {
     throw new AppError('An employee with this email already exists', StatusCodes.CONFLICT);
   }
 
-  if (payload.rbacRole === 'admin' && actor?.roleName !== 'admin') {
-    throw new AppError('Only administrators can create admin accounts', StatusCodes.FORBIDDEN);
+  if (payload.rbacRole) {
+    assertAdminOnlyPrivilegedRole(payload.rbacRole, actor, 'create');
   }
 
   const { firstName, lastName, fullName } = splitName(payload);
@@ -77,11 +89,30 @@ const create = async (payload, actor) => {
     ? await findEmployeeByIdentifier(payload.manager)
     : null;
 
-  const employeeCode = await generateNextEmployeeCode();
+  const employeeCode = payload.employeeCode || (await generateNextEmployeeCode());
+  if (payload.employeeCode) {
+    const existingCode = await prisma.employee.findUnique({ where: { employeeCode } });
+    if (existingCode) {
+      throw new AppError('An employee with this employee ID already exists', StatusCodes.CONFLICT);
+    }
+  }
   const joiningDate = payload.joining || payload.joiningDate ? parseDateOrThrow(payload.joining || payload.joiningDate, 'joiningDate') : new Date();
   const jobRole = payload.role || payload.designation || 'Employee';
 
-  let linkedUser = await prisma.user.findUnique({ where: { email: payload.email } });
+  const archivedEmployee = await prisma.employee.findFirst({
+    where: { email: payload.email, deletedAt: { not: null } },
+  });
+  if (archivedEmployee?.deletedAt) {
+    await prisma.employee.update({
+      where: { id: archivedEmployee.id },
+      data: {
+        email: `archived.${Date.now()}.${archivedEmployee.email}`,
+        userId: null,
+      },
+    });
+  }
+
+  let linkedUser = await prisma.user.findUnique({ where: { email: payload.email }, include: { role: true } });
   let temporaryPassword = null;
   if (!linkedUser) {
     const roleRecord = await prisma.role.findFirst({
@@ -103,6 +134,43 @@ const create = async (payload, actor) => {
           status: 'ACTIVE',
         },
       });
+    }
+  } else {
+    assertAdminOnlyPrivilegedRole(linkedUser.role?.name, actor, 'link or modify');
+    const archivedLinked = await prisma.employee.findFirst({
+      where: { userId: linkedUser.id, deletedAt: { not: null } },
+    });
+    if (archivedLinked?.deletedAt) {
+      await prisma.employee.update({
+        where: { id: archivedLinked.id },
+        data: {
+          email: `archived.${Date.now()}.${archivedLinked.email}`,
+          userId: null,
+        },
+      });
+    }
+
+    const userUpdateData = {
+      name: fullName,
+      department: dept.name,
+      ...(linkedUser.deletedAt || linkedUser.status !== 'ACTIVE'
+        ? { deletedAt: null, status: 'ACTIVE', failedLoginAttempts: 0, lockedUntil: null }
+        : {}),
+    };
+    if (payload.rbacRole) {
+      const roleRecord = await prisma.role.findFirst({ where: { name: payload.rbacRole } });
+      if (roleRecord) {
+        userUpdateData.roleId = roleRecord.id;
+      }
+    }
+    await prisma.user.update({ where: { id: linkedUser.id }, data: userUpdateData });
+
+    if (payload.password) {
+      await applyUserPassword(linkedUser.id, payload.password, actor);
+    } else if (linkedUser.deletedAt || linkedUser.status !== 'ACTIVE') {
+      const rawPassword = generateTemporaryPassword();
+      temporaryPassword = rawPassword;
+      await applyUserPassword(linkedUser.id, rawPassword, actor);
     }
   }
 
@@ -127,7 +195,7 @@ const create = async (payload, actor) => {
       joiningDate,
       salary: payload.salary || 0,
     },
-    include: { department: true, manager: true, user: true },
+    include: EMPLOYEE_INCLUDE,
   });
 
   await prisma.leaveBalance.upsert({
@@ -164,9 +232,7 @@ const applyUserPassword = async (userId, rawPassword, actor) => {
   });
   if (!user) throw new AppError('Linked user account not found', StatusCodes.NOT_FOUND);
 
-  if (normalizeRole(user.role?.name) === 'admin' && actor?.roleName !== 'admin') {
-    throw new AppError('Only administrators can change an admin password', StatusCodes.FORBIDDEN);
-  }
+  assertAdminOnlyPrivilegedRole(user.role?.name, actor, 'change the password for');
 
   const passwordHash = await bcrypt.hash(rawPassword, env.bcryptRounds);
   await prisma.$transaction([
@@ -201,6 +267,13 @@ const update = async (id, payload, actor) => {
     data.firstName = names.firstName;
     data.lastName = names.lastName;
   }
+  if (payload.employeeCode && payload.employeeCode !== existing.employeeCode) {
+    const codeInUse = await prisma.employee.findUnique({ where: { employeeCode: payload.employeeCode } });
+    if (codeInUse && codeInUse.id !== existing.id) {
+      throw new AppError('An employee with this employee ID already exists', StatusCodes.CONFLICT);
+    }
+    data.employeeCode = payload.employeeCode;
+  }
   if (payload.email) data.email = payload.email;
   if (payload.phone !== undefined) data.phone = payload.phone;
   if (payload.role || payload.designation) {
@@ -229,25 +302,52 @@ const update = async (id, payload, actor) => {
     data.managerName = mgr?.name || (typeof payload.manager === 'string' ? payload.manager : null);
   }
 
-  if (payload.password && existing.userId) {
-    await applyUserPassword(existing.userId, payload.password, actor);
+  if (payload.rbacRole) {
+    assertAdminOnlyPrivilegedRole(payload.rbacRole, actor, 'assign');
+  }
+  if ((payload.rbacRole || payload.password) && existing.user?.role?.name) {
+    assertAdminOnlyPrivilegedRole(existing.user.role.name, actor, 'update');
   }
 
-  if (existing.userId && (data.name || data.email || data.departmentName)) {
+  let targetUserId = existing.userId;
+  if (payload.password) {
+    if (targetUserId) {
+      await applyUserPassword(targetUserId, payload.password, actor);
+    } else {
+      await setPassword(existing.id, { password: payload.password }, actor);
+      const linked = await prisma.user.findUnique({ where: { email: existing.email } });
+      targetUserId = linked?.id || null;
+    }
+  } else if (!targetUserId && existing.email) {
+    const linked = await prisma.user.findUnique({ where: { email: existing.email } });
+    if (linked) {
+      targetUserId = linked.id;
+      data.userId = linked.id;
+    }
+  }
+
+  const userUpdates = {
+    ...(data.name ? { name: data.name } : {}),
+    ...(data.email ? { email: data.email } : {}),
+    ...(data.departmentName ? { department: data.departmentName } : {}),
+  };
+  if (payload.rbacRole) {
+    const roleRecord = await prisma.role.findFirst({ where: { name: payload.rbacRole } });
+    if (!roleRecord) throw new AppError(`Role '${payload.rbacRole}' not found`, StatusCodes.BAD_REQUEST);
+    userUpdates.roleId = roleRecord.id;
+  }
+
+  if (targetUserId && Object.keys(userUpdates).length > 0) {
     await prisma.user.update({
-      where: { id: existing.userId },
-      data: {
-        ...(data.name ? { name: data.name } : {}),
-        ...(data.email ? { email: data.email } : {}),
-        ...(data.departmentName ? { department: data.departmentName } : {}),
-      },
+      where: { id: targetUserId },
+      data: userUpdates,
     });
   }
 
   const updated = await prisma.employee.update({
     where: { id: existing.id },
     data,
-    include: { department: true, manager: true, user: true },
+    include: EMPLOYEE_INCLUDE,
   });
 
   await audit({
@@ -314,9 +414,7 @@ const remove = async (id, actor) => {
   const existing = await findEmployeeByIdentifier(id);
   if (!existing) throw new AppError('Employee not found', StatusCodes.NOT_FOUND);
 
-  if (existing.user?.role?.name === 'admin' && actor?.roleName !== 'admin') {
-    throw new AppError('Only administrators can remove an admin employee', StatusCodes.FORBIDDEN);
-  }
+  assertAdminOnlyPrivilegedRole(existing.user?.role?.name, actor, 'remove');
 
   const now = new Date();
   const ops = [

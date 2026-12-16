@@ -5,7 +5,7 @@ const AppError = require('./AppError');
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMPTY_IDENTIFIERS = new Set(['unassigned', 'null', 'undefined']);
 const SELF_IDENTIFIERS = new Set(['self', 'me', 'current']);
-const EMPLOYEE_INCLUDE = { department: true, manager: true, user: true };
+const EMPLOYEE_INCLUDE = { department: true, manager: true, user: { include: { role: true } } };
 
 const isUuid = (val) => typeof val === 'string' && UUID_REGEX.test(val.trim());
 
@@ -42,10 +42,11 @@ const splitName = ({ name, firstName, lastName }) => {
 };
 
 const generateNextEmployeeCode = async () => {
+  const prefix = (process.env.EMPLOYEE_CODE_PREFIX || 'SWZ').trim().toUpperCase() || 'SWZ';
   const count = await prisma.employee.count();
   let seq = count + 1;
   while (true) {
-    const code = `EMP-${String(seq).padStart(4, '0')}`;
+    const code = `${prefix}-${String(seq).padStart(4, '0')}`;
     const exists = await prisma.employee.findUnique({ where: { employeeCode: code } });
     if (!exists) return code;
     seq += 1;
@@ -68,7 +69,7 @@ const ensureDepartment = async (departmentName) => {
 
 /**
  * Resolves an Employee record by UUID (Employee.id or linked User.id),
- * employeeCode (EMP-XXXX), email, or full name.
+ * employeeCode (e.g. SWZ-0001), email, or full name.
  */
 const findEmployeeByIdentifier = async (identifier) => {
   const trimmed = normalizeIdentifier(identifier);
@@ -150,7 +151,8 @@ const provisionEmployeeForUser = async (user) => {
   const existing = await findEmployeeForUser(user);
   if (existing) return existing;
 
-  if (!user?.id || !user?.email || normalizeRoleName(user) !== 'employee') {
+  const roleName = normalizeRoleName(user);
+  if (!user?.id || !user?.email || !['employee', 'hr', 'manager'].includes(roleName)) {
     return null;
   }
 
@@ -168,6 +170,7 @@ const provisionEmployeeForUser = async (user) => {
   const { firstName, lastName, fullName } = splitName({
     name: user.name || user.email.split('@')[0],
   });
+  const defaultTitle = roleName === 'hr' ? 'HR' : roleName === 'manager' ? 'Manager' : 'Employee';
 
   try {
     const dept = await ensureDepartment(user.department || 'General');
@@ -180,8 +183,8 @@ const provisionEmployeeForUser = async (user) => {
         firstName,
         lastName,
         email: user.email.trim().toLowerCase(),
-        role: 'Employee',
-        designation: 'Employee',
+        role: defaultTitle,
+        designation: defaultTitle,
         departmentId: dept.id,
         departmentName: dept.name,
         location: 'Remote',

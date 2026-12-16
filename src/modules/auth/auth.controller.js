@@ -74,6 +74,11 @@ const resetPassword = asyncHandler(async (req, res) => {
   res.status(StatusCodes.OK).json({ message: 'Password reset successful' });
 });
 
+const changePassword = asyncHandler(async (req, res) => {
+  const result = await authService.changePassword(req.user.id, req.validated.body, req);
+  res.status(StatusCodes.OK).json(result);
+});
+
 const me = asyncHandler(async (req, res) => {
   res.status(StatusCodes.OK).json(authService.formatAuthUser(req.user));
 });
@@ -88,5 +93,6 @@ module.exports = {
   forgotPassword,
   resetPassword,
   verifyOtp,
+  changePassword,
   me,
 };

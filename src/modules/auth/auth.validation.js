@@ -61,4 +61,43 @@ const sessionIdParam = z.object({
   params: z.object({ id: z.string().uuid() }),
 });
 
-module.exports = { strongPassword, login, refresh, forgotPassword, verifyOtp, resetPassword, logout, sessionIdParam };
+const changePassword = z.object({
+  body: z
+    .object({
+      currentPassword: z.string().min(1, 'Current password is required').max(128).optional(),
+      oldPassword: z.string().min(1, 'Current password is required').max(128).optional(),
+      newPassword: strongPassword.optional(),
+      password: strongPassword.optional(),
+      confirmPassword: z.string().min(8, 'Confirm password must be at least 8 characters').max(128).optional(),
+    })
+    .refine((data) => Boolean(data.currentPassword || data.oldPassword), {
+      message: 'Current password is required',
+      path: ['currentPassword'],
+    })
+    .refine((data) => Boolean(data.newPassword || data.password), {
+      message: 'New password is required',
+      path: ['newPassword'],
+    })
+    .refine(
+      (data) => {
+        const nextPassword = data.newPassword || data.password;
+        return !data.confirmPassword || data.confirmPassword === nextPassword;
+      },
+      {
+        message: 'Passwords do not match',
+        path: ['confirmPassword'],
+      }
+    ),
+});
+
+module.exports = {
+  strongPassword,
+  login,
+  refresh,
+  forgotPassword,
+  verifyOtp,
+  resetPassword,
+  changePassword,
+  logout,
+  sessionIdParam,
+};
