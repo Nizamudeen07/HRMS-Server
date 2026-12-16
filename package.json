@@ -1,0 +1,65 @@
+{
+  "name": "hrms-backend",
+  "version": "1.0.0",
+  "main": "src/server.js",
+  "scripts": {
+    "build": "npm ci && npx prisma generate",
+    "dev": "nodemon src/server.js",
+    "start": "node src/server.js",
+    "start:prod": "npx prisma migrate deploy && node prisma/seed.js && node src/server.js",
+    "worker": "node src/jobs/worker.js",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate dev",
+    "prisma:deploy": "prisma migrate deploy",
+    "prisma:studio": "prisma studio",
+    "seed": "node prisma/seed.js",
+    "test": "node --test tests/**/*.test.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Solwyz/Hrms-Backend.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/Solwyz/Hrms-Backend/issues"
+  },
+  "homepage": "https://github.com/Solwyz/Hrms-Backend#readme",
+  "description": "Enterprise-grade modular HRMS backend built with Express, PostgreSQL, Prisma, JWT, Redis, BullMQ, Socket.IO, and RBAC.",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.3",
+    "bcrypt": "^6.0.0",
+    "bullmq": "^5.76.6",
+    "compression": "^1.8.1",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "dayjs": "^1.11.20",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "express-rate-limit": "^8.5.1",
+    "helmet": "^8.1.0",
+    "hpp": "^0.2.3",
+    "http-status-codes": "^2.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "morgan": "^1.10.1",
+    "multer": "^2.1.1",
+    "nodemailer": "^8.0.7",
+    "prisma": "^6.19.3",
+    "redis": "^5.12.1",
+    "sanitize-html": "^2.17.3",
+    "socket.io": "^4.8.3",
+    "swagger-jsdoc": "^6.2.8",
+    "swagger-ui-express": "^5.0.1",
+    "uuid": "^14.0.0",
+    "winston": "^3.19.0",
+    "xss-clean": "^0.1.4",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
+  }
+}
