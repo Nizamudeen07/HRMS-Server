@@ -4,7 +4,11 @@ const prisma = require('../../config/db');
 const AppError = require('../../utils/AppError');
 const audit = require('../../utils/audit');
 const { formatLeaveRequest, formatDate } = require('../../utils/formatters');
-const { resolveTargetEmployee } = require('../../utils/employeeLookup');
+const {
+  findEmployeeForUser,
+  provisionEmployeeForUser,
+  resolveTargetEmployee,
+} = require('../../utils/employeeLookup');
 const { addNotificationJob } = require('../../jobs/queues');
 const { emitToUser, emitToRole } = require('../../sockets/notification.socket');
 
@@ -30,11 +34,19 @@ const toBalanceSummary = (bal) => ({
 });
 
 const getBalance = async (query, user) => {
-  const emp = await resolveTargetEmployee({
-    employeeId: query?.employeeId,
-    user,
-    allowCrossEmployee: user.roleName !== 'employee',
-  });
+  let emp = null;
+  if (query?.employeeId) {
+    emp = await resolveTargetEmployee({
+      employeeId: query.employeeId,
+      user,
+      allowCrossEmployee: user.roleName !== 'employee',
+    });
+  } else {
+    emp = (await findEmployeeForUser(user)) || (await provisionEmployeeForUser(user));
+    if (!emp) {
+      return { annual: 0, sick: 0, casual: 0 };
+    }
+  }
   const year = Number(query?.year) || new Date().getFullYear();
   const bal = await ensureLeaveBalance(prisma, emp.id, year);
   return toBalanceSummary(bal);

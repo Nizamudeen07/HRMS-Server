@@ -370,4 +370,22 @@ test('Employee login and raising requests resolves userId, mismatched user name,
     },
   });
   assert.equal(hrMissing.status, 404);
+
+  // 8. Admin/HR without an employee profile gets 200 zeroed leave balance instead of 400
+  const adminNoEmpUserId = '99990000-9999-4999-8999-999900009999';
+  users[adminNoEmpUserId] = {
+    id: adminNoEmpUserId,
+    name: 'Platform Admin',
+    email: 'admin-no-emp@peoplesphere.local',
+    passwordHash,
+    status: 'ACTIVE',
+    deletedAt: null,
+    department: 'Administration',
+    role: { name: 'admin', permissions: [] },
+    employee: null,
+  };
+  const adminToken = signAccessToken(users[adminNoEmpUserId]);
+  const adminBal = await dispatch('/v1/leave/balance', { token: adminToken });
+  assert.equal(adminBal.status, 200);
+  assert.deepEqual(adminBal.body, { annual: 0, sick: 0, casual: 0 });
 });
